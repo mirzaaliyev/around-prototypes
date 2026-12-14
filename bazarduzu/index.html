@@ -111,7 +111,8 @@ function start(token){
   map.addControl(new mapboxgl.ScaleControl({unit:'metric'}), 'bottom-left');
   __log('mapbox-gl ' + mapboxgl.version + ' · WebGL: ' + (!!document.createElement('canvas').getContext('webgl2')));
   const ensureTerrain = () => { if (!map.getSource('dem')) map.addSource('dem', { type:'raster-dem', url:'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize:512, maxzoom:14 }); if (!map.getTerrain()) map.setTerrain({ source:'dem', exaggeration:1.3 }); };
-  map.on('load', () => { ensureTerrain(); __log('load: стиль загружен, terrain=' + !!map.getTerrain()); });
+  map.on('load', () => { ensureTerrain(); __log('load: стиль загружен, terrain=' + !!map.getTerrain());
+    setTimeout(() => { if (!map.getTerrain()) { $('note').textContent = 'Рельеф и высоты отключены: браузер включил защиту от отпечатков (в Brave — Shields), и Mapbox не может читать данные рельефа. Откройте страницу в Safari или выключите Shields для этого сайта.'; __log('рельеф отключён защитой браузера от отпечатков', true); } }, 1500); });
   setTimeout(() => { try { const st = map.getStyle(); __log('через 10 с: styleLoaded=' + map.isStyleLoaded() + ' tilesLoaded=' + map.areTilesLoaded() + ' источники=' + Object.keys(st.sources||{}).join(',') + ' pitch=' + map.getPitch().toFixed(0) + ' terrain=' + !!map.getTerrain() + ' высот=' + pts.filter(p=>p.e!=null).length + '/' + pts.length); } catch (err) { __log('проверка: ' + err.message, true); } }, 10000);
   map.on('error', e => { __log('mapbox error: ' + (e?.error?.status ? '[' + e.error.status + '] ' : '') + (e?.error?.message || e?.error || '?') + (e?.error?.url ? ' · ' + String(e.error.url).replace(/access_token=[^&]+/,'access_token=…') : '') + (e?.sourceId ? ' · source=' + e.sourceId : ''), true); });
   map.on('error', e => { const st = e?.error?.status, m = String(e?.error?.message||'');
