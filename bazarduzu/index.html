@@ -76,9 +76,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline
 </div>
 
 <script>
-window.__log = (m) => { const el = document.getElementById('log'); if (!el) return; el.hidden = false; el.textContent += (el.textContent ? '\n' : '') + new Date().toLocaleTimeString('ru-RU') + '  ' + m; };
-addEventListener('error', e => __log('JS: ' + (e.message || e.type) + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')), true);
-addEventListener('unhandledrejection', e => __log('Promise: ' + (e.reason && (e.reason.message || e.reason))));
+window.__log = (m, err) => { if (!err && location.hash !== '#debug') return; const el = document.getElementById('log'); if (!el) return; el.hidden = false; el.textContent += (el.textContent ? '\n' : '') + new Date().toLocaleTimeString('ru-RU') + '  ' + m; };
+addEventListener('error', e => __log('JS: ' + (e.message || e.type) + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : ''), true), true);
+addEventListener('unhandledrejection', e => __log('Promise: ' + (e.reason && (e.reason.message || e.reason)), true));
 __log('Страница: ' + location.protocol + ' · ' + navigator.userAgent.replace(/^.*\) /,''));
 </script>
 <script src="https://cdn.jsdelivr.net/npm/mapbox-gl@3.35.2/dist/mapbox-gl.js"></script>
@@ -110,9 +110,10 @@ function start(token){
   map.addControl(new mapboxgl.NavigationControl({visualizePitch:true}), 'bottom-right');
   map.addControl(new mapboxgl.ScaleControl({unit:'metric'}), 'bottom-left');
   __log('mapbox-gl ' + mapboxgl.version + ' · WebGL: ' + (!!document.createElement('canvas').getContext('webgl2')));
-  map.on('load', () => __log('load: стиль загружен'));
-  setTimeout(() => { try { const st = map.getStyle(); __log('через 10 с: styleLoaded=' + map.isStyleLoaded() + ' tilesLoaded=' + map.areTilesLoaded() + ' источники=' + Object.keys(st.sources||{}).join(',') + ' pitch=' + map.getPitch().toFixed(0) + ' terrain=' + !!map.getTerrain() + ' высот=' + pts.filter(p=>p.e!=null).length + '/' + pts.length); } catch (err) { __log('проверка: ' + err.message); } }, 10000);
-  map.on('error', e => { __log('mapbox error: ' + (e?.error?.status ? '[' + e.error.status + '] ' : '') + (e?.error?.message || e?.error || '?') + (e?.error?.url ? ' · ' + String(e.error.url).replace(/access_token=[^&]+/,'access_token=…') : '') + (e?.sourceId ? ' · source=' + e.sourceId : '')); });
+  const ensureTerrain = () => { if (!map.getSource('dem')) map.addSource('dem', { type:'raster-dem', url:'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize:512, maxzoom:14 }); if (!map.getTerrain()) map.setTerrain({ source:'dem', exaggeration:1.3 }); };
+  map.on('load', () => { ensureTerrain(); __log('load: стиль загружен, terrain=' + !!map.getTerrain()); });
+  setTimeout(() => { try { const st = map.getStyle(); __log('через 10 с: styleLoaded=' + map.isStyleLoaded() + ' tilesLoaded=' + map.areTilesLoaded() + ' источники=' + Object.keys(st.sources||{}).join(',') + ' pitch=' + map.getPitch().toFixed(0) + ' terrain=' + !!map.getTerrain() + ' высот=' + pts.filter(p=>p.e!=null).length + '/' + pts.length); } catch (err) { __log('проверка: ' + err.message, true); } }, 10000);
+  map.on('error', e => { __log('mapbox error: ' + (e?.error?.status ? '[' + e.error.status + '] ' : '') + (e?.error?.message || e?.error || '?') + (e?.error?.url ? ' · ' + String(e.error.url).replace(/access_token=[^&]+/,'access_token=…') : '') + (e?.sourceId ? ' · source=' + e.sourceId : ''), true); });
   map.on('error', e => { const st = e?.error?.status, m = String(e?.error?.message||'');
     if (st === 401) { try{localStorage.removeItem(TOKEN_KEY)}catch(_){} $('note').textContent = 'Mapbox не принял токен (401). Обновите страницу и вставьте другой.'; }
     else if (st === 403) { $('note').textContent = 'Mapbox отказал (403): у токена, видимо, ограничение по адресу страницы.'; }
@@ -139,7 +140,8 @@ function start(token){
   // Высоты из рельефа: ждём, пока тайлы DEM загрузятся, и опрашиваем каждую точку
   let tries = 0;
   map.on('idle', () => {
-    if (done || !map.getTerrain()) return;
+    if (done) return;
+    if (!map.getTerrain()) { ensureTerrain(); return; }
     let missing = 0;
     for (const p of pts){ const e = map.queryTerrainElevation(p.c, {exaggerated:false}); if (e==null) missing++; else p.e = e; }
     tries++;
