@@ -212,9 +212,10 @@ function start(token){
   const bounds=()=>{const b=new mapboxgl.LngLatBounds();cur().route.forEach(c=>b.extend(c));return b;};
 
   // Превью-карта в карточке: без жестов, сверху, с рельефом для расчёта высот
-  const mini=new mapboxgl.Map({container:'mini',style:'mapbox://styles/mapbox/outdoors-v12',interactive:false,attributionControl:false,bounds:bounds(),fitBoundsOptions:{padding:{top:52,bottom:40,left:44,right:44}}});
+  const mini=new mapboxgl.Map({container:'mini',style:'mapbox://styles/mapbox/outdoors-v12',interactive:false,pitch:0,bearing:0,maxPitch:0,attributionControl:false,bounds:bounds(),fitBoundsOptions:{padding:{top:52,bottom:40,left:44,right:44}}});
   mini.addControl(new mapboxgl.AttributionControl({compact:true}),'bottom-left');
-  mini.on('style.load',()=>{addRoute(mini);mini.setTerrain({source:'dem',exaggeration:1});});
+  // превью строго сверху и плоское: рельеф подключён с нулевым преувеличением только ради расчёта высот
+  mini.on('style.load',()=>{addRoute(mini);mini.setTerrain({source:'dem',exaggeration:0});});
   let miniPins=[]; const dotEl=document.createElement('div');dotEl.className='dot';const dot=new mapboxgl.Marker({element:dotEl});
 
   // Полноэкранная карта
@@ -243,7 +244,7 @@ function start(token){
     [...$('places').children].forEach((li,i)=>{const p=T.places[i];li.querySelector('b').textContent=p.t;li.querySelector('.tx span').textContent=(p.km?p.km.toFixed(1).replace('.',',')+' км':'0 км')+' · '+p.d;});
     $('sDist').textContent=km(t.len);$('sUp').textContent='—';$('sMax').textContent='—';$('range').textContent='—';$('prof').innerHTML='';
     $('axis').innerHTML='<span>0 км</span><span>'+km(t.len/2)+'</span><span>'+km(t.len)+'</span>';
-    if(mini.getSource('route'))mini.getSource('route').setData(routeData()); mini.fitBounds(bounds(),{padding:{top:52,bottom:40,left:44,right:44},duration:0});
+    if(mini.getSource('route'))mini.getSource('route').setData(routeData()); mini.fitBounds(bounds(),{padding:{top:52,bottom:40,left:44,right:44},pitch:0,bearing:0,duration:0});
     miniPins.forEach(m=>m.remove()); const add=()=>{miniPins=pinsFor(mini);}; mini.loaded()?add():mini.once('load',add);
     dot.remove(); $('scroll').scrollTop=0; pending=!t.done; tries=0; if(t.done)draw(); else mini.triggerRepaint(); }
 
