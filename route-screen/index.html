@@ -67,6 +67,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .ph b{font-size:17px;line-height:22px;font-weight:600}.ph span{color:var(--sub)}
 #prof{display:block;width:100%;height:96px;touch-action:pan-y}
 .axis{display:flex;justify-content:space-between;color:var(--sub);font-size:12px;line-height:16px;margin-top:12px}
+.fix{margin:10px 0 0;color:var(--sub);font-size:13px;line-height:18px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .stat{background:var(--card);border-radius:var(--r);padding:12px}
 .stat b{display:block;font-size:20px;line-height:25px;font-weight:600;white-space:nowrap}
@@ -92,6 +93,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
       <div class="ph"><b>Профиль высоты</b><span id="range">—</span></div>
       <svg id="prof" role="img" aria-label="График высоты по дистанции"></svg>
       <div class="axis" id="axis"><span>0 км</span><span></span><span></span></div>
+      <p class="fix" id="fix" hidden></p>
     </section>
     <div class="stats">
       <div class="stat"><b id="sDist">—</b><span>дистанция</span></div>
@@ -235,7 +237,24 @@ function start(token){
   let pending=true,tries=0;
   mini.on('idle',()=>{ if(!pending)return; const t=cur(); if(!mini.getTerrain()){ if(++tries>3){pending=false;noTerrain();} return; }
     let miss=0; for(const p of t.pts){const e=mini.queryTerrainElevation(p.c,{exaggerated:false}); if(e==null)miss++; else p.e=e;}
-    if(miss&&++tries<6){mini.triggerRepaint();return;} pending=false;t.done=true;draw(); });
+    if(miss&&++tries<6){mini.triggerRepaint();return;} pending=false;t.done=true;t.anchors=anchorsFor(t);applyAnchors(t);draw(); });
+
+  // Якоря: вершины OSM с отметкой высоты (elevation_m в тайлах Mapbox) не дальше 80 м от трека.
+  // Рельеф срезает острые вершины, поэтому поправку даём только рядом с якорем и плавно гасим в радиусе 400 м.
+  const ANCHOR_NEAR=80, ANCHOR_R=400, ANCHOR_MAX=400;
+  function anchorsFor(t){ const out=[], seen=new Set();
+    for(const f of mini.querySourceFeatures('composite',{sourceLayer:'natural_label'})){
+      if(f.geometry.type!=='Point'||f.properties.elevation_m==null) continue;
+      const c=f.geometry.coordinates, k=c.map(v=>v.toFixed(5)).join(); if(seen.has(k)) continue; seen.add(k);
+      let best=null,bd=Infinity; for(const p of t.pts){const dd=hav(p.c,c); if(dd<bd){bd=dd;best=p;}}
+      if(bd>ANCHOR_NEAR||best.e==null) continue;
+      const ele=+f.properties.elevation_m, delta=ele-best.e; if(!isFinite(ele)||Math.abs(delta)>ANCHOR_MAX) continue;
+      out.push({name:f.properties.name_ru||f.properties.name||'вершина',ele,dem:best.e,d:best.d,delta}); }
+    return out; }
+  function applyAnchors(t){ for(const p of t.pts){ if(p.e==null) continue; let corr=0,wmax=0;
+      for(const a of t.anchors){ const x=Math.abs(p.d-a.d); if(x<ANCHOR_R){ const w=.5*(1+Math.cos(Math.PI*x/ANCHOR_R)); if(w>wmax){wmax=w;corr=a.delta*w;} } }
+      p.ec=p.e+corr; } }
+  const val=p=>p.ec!=null?p.ec:p.e;
   const noTerrain=()=>{$('note').textContent='Высоты не посчитались: браузер включил защиту от отпечатков (в Brave — Shields). Откройте в Safari.';};
 
   function render(){ const t=cur(),T=tour();
@@ -243,7 +262,7 @@ function start(token){
     const [lng,lat,z,brg,pit]=T.hero; $('hero').style.backgroundImage='url("https://api.mapbox.com/styles/v1/mapbox/satellite-v9/static/'+lng+','+lat+','+z+','+brg+','+pit+'/402x201@2x?attribution=false&logo=false&access_token='+encodeURIComponent(token)+'")';
     $('places').innerHTML=T.places.map(p=>'<li><span class="ic">'+ICONS[p.ic]+'</span><span class="tx"><b></b><span></span></span><span class="chev">'+CHEV+'</span></li>').join('');
     [...$('places').children].forEach((li,i)=>{const p=T.places[i];li.querySelector('b').textContent=p.t;li.querySelector('.tx span').textContent=(p.km?p.km.toFixed(1).replace('.',',')+' км':'0 км')+' · '+p.d;});
-    $('sDist').textContent=km(t.len);$('sUp').textContent='—';$('sMax').textContent='—';$('range').textContent='—';$('prof').innerHTML='';
+    $('fix').hidden=true;$('sDist').textContent=km(t.len);$('sUp').textContent='—';$('sMax').textContent='—';$('range').textContent='—';$('prof').innerHTML='';
     $('axis').innerHTML='<span>0 км</span><span>'+km(t.len/2)+'</span><span>'+km(t.len)+'</span>';
     if(mini.getSource('route'))mini.getSource('route').setData(routeData()); mini.fitBounds(bounds(),{padding:{top:52,bottom:40,left:44,right:44},pitch:0,bearing:0,duration:0});
     miniPins.forEach(m=>m.remove()); const add=()=>{miniPins=pinsFor(mini);}; mini.loaded()?add():mini.once('load',add);
@@ -251,25 +270,27 @@ function start(token){
 
   const svg=$('prof'); let geom=null;
   function draw(){ const t=cur(),ok=t.pts.filter(p=>p.e!=null); if(ok.length<2)return;
-    const W=svg.clientWidth,H=svg.clientHeight; let lo=Math.min(...ok.map(p=>p.e)),hi=Math.max(...ok.map(p=>p.e));
+    const W=svg.clientWidth,H=svg.clientHeight; let lo=Math.min(...ok.map(val)),hi=Math.max(...ok.map(val));
     $('range').textContent=fmt(lo)+' → '+fmt(hi)+' м';
-    let up=0,last=ok[0].e; for(const p of ok){const d=p.e-last; if(Math.abs(d)>=3){if(d>0)up+=d; last=p.e;}}
+    let up=0,last=val(ok[0]); for(const p of ok){const v=val(p),d=v-last; if(Math.abs(d)>=3){if(d>0)up+=d; last=v;}}
     $('sUp').textContent='+'+fmt(up)+' м'; $('sMax').textContent=fmt(hi)+' м';
     const pad=(hi-lo)*.08||10; lo-=pad; hi+=pad*.5;
     const x=d=>W*d/t.len, y=e=>H-(H-4)*(e-lo)/(hi-lo);
-    const line=ok.map((p,i)=>(i?'L':'M')+x(p.d).toFixed(1)+' '+y(p.e).toFixed(1)).join(' ');
+    const line=ok.map((p,i)=>(i?'L':'M')+x(p.d).toFixed(1)+' '+y(val(p)).toFixed(1)).join(' ');
+    const marks=(t.anchors||[]).map(a=>{const ax=x(a.d),ay=y(a.ele);return '<circle cx="'+ax+'" cy="'+ay+'" r="4" fill="#ff5a1f" stroke="#fff" stroke-width="2"/><text x="'+Math.min(W-2,Math.max(2,ax))+'" y="'+Math.max(11,ay-8)+'" text-anchor="'+(ax>W-40?'end':ax<40?'start':'middle')+'" font-size="11" font-weight="600" fill="#1a1a1a">'+fmt(a.ele)+'</text>';}).join('');
+    const fx=$('fix'); if(t.anchors&&t.anchors.length){fx.hidden=false;fx.textContent='Высота подтянута к отметкам OpenStreetMap: '+t.anchors.map(a=>a.name+' — '+fmt(a.ele)+' м (рельеф Mapbox: '+fmt(a.dem)+')').join('; ')+'.';} else fx.hidden=true;
     svg.setAttribute('viewBox','0 0 '+W+' '+H);
     svg.innerHTML='<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0066cc" stop-opacity=".28"/><stop offset="1" stop-color="#0066cc" stop-opacity=".04"/></linearGradient></defs>'+
       [.25,.5,.75].map(f=>'<line x1="'+W*f+'" x2="'+W*f+'" y1="0" y2="'+H+'" stroke="#000" stroke-opacity=".06"/>').join('')+
       '<path d="'+line+' L'+W+' '+H+' L0 '+H+' Z" fill="url(#g)"/><path d="'+line+'" fill="none" stroke="#0066cc" stroke-width="2.5" stroke-linejoin="round"/>'+
-      '<line id="vl" y1="0" y2="'+H+'" stroke="#000" stroke-opacity=".35" visibility="hidden"/><circle id="vd" r="5" fill="#fff" stroke="#0066cc" stroke-width="3" visibility="hidden"/>';
+      marks+'<line id="vl" y1="0" y2="'+H+'" stroke="#000" stroke-opacity=".35" visibility="hidden"/><circle id="vd" r="5" fill="#fff" stroke="#0066cc" stroke-width="3" visibility="hidden"/>';
     geom={x,y,W,ok,len:t.len}; }
   new ResizeObserver(()=>{if(cur().done)draw();}).observe(svg);
   const hover=cx=>{ if(!geom)return; const r=svg.getBoundingClientRect(); const d=Math.max(0,Math.min(geom.len,(cx-r.left)/r.width*geom.len));
     let b=geom.ok[0]; for(const p of geom.ok) if(Math.abs(p.d-d)<Math.abs(b.d-d)) b=p;
-    const vl=svg.querySelector('#vl'),vd=svg.querySelector('#vd'); vl.setAttribute('x1',geom.x(b.d));vl.setAttribute('x2',geom.x(b.d));vl.setAttribute('visibility','visible');vd.setAttribute('cx',geom.x(b.d));vd.setAttribute('cy',geom.y(b.e));vd.setAttribute('visibility','visible');
-    $('range').textContent=km(b.d)+' · '+fmt(b.e)+' м'; dot.setLngLat(b.c).addTo(mini); };
-  const leave=()=>{ if(!geom)return; svg.querySelectorAll('#vl,#vd').forEach(n=>n.setAttribute('visibility','hidden')); dot.remove(); const lo=Math.min(...geom.ok.map(p=>p.e)),hi=Math.max(...geom.ok.map(p=>p.e)); $('range').textContent=fmt(lo)+' → '+fmt(hi)+' м'; };
+    const vl=svg.querySelector('#vl'),vd=svg.querySelector('#vd'); vl.setAttribute('x1',geom.x(b.d));vl.setAttribute('x2',geom.x(b.d));vl.setAttribute('visibility','visible');vd.setAttribute('cx',geom.x(b.d));vd.setAttribute('cy',geom.y(val(b)));vd.setAttribute('visibility','visible');
+    $('range').textContent=km(b.d)+' · '+fmt(val(b))+' м'; dot.setLngLat(b.c).addTo(mini); };
+  const leave=()=>{ if(!geom)return; svg.querySelectorAll('#vl,#vd').forEach(n=>n.setAttribute('visibility','hidden')); dot.remove(); const lo=Math.min(...geom.ok.map(val)),hi=Math.max(...geom.ok.map(val)); $('range').textContent=fmt(lo)+' → '+fmt(hi)+' м'; };
   svg.addEventListener('pointermove',e=>hover(e.clientX)); svg.addEventListener('pointerdown',e=>hover(e.clientX)); svg.addEventListener('pointerleave',leave); svg.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')setTimeout(leave,1200);});
 
   seg($('tours'),Object.keys(TOURS).map(id=>({id,label:TOURS[id].tab})),tourId,id=>{if(id===tourId)return;tourId=id;history.replaceState(null,'','#'+id);render();});
