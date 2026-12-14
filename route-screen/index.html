@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Маршрут · around.az · прототип</title>
+<link href="https://cdn.jsdelivr.net/npm/mapbox-gl@3.35.2/dist/mapbox-gl.css" rel="stylesheet">
+<style>
+:root{color-scheme:light;--canvas:#eff0f5;--card:#fff;--ink:#000;--sub:#68686e;--accent:#0066cc;--chip-sel:#1c1c1f;--r:18px;--field:#e9eaf0}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font:15px/20px -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;color:var(--ink);background:#d9dbe3}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Демо-панель и рамка телефона на широком экране */
+.demo{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 12px;font-size:13px;color:var(--sub)}
+.demo .seg{display:flex;background:#fff;border-radius:999px;padding:3px;box-shadow:0 1px 6px #0001}
+.demo .seg button{height:32px;padding:0 12px;border-radius:999px;font-weight:600;font-size:13px}
+.demo .seg button[aria-checked=true]{background:var(--chip-sel);color:#fff}
+.phone{position:relative;background:var(--canvas);overflow:hidden}
+@media (min-width:600px){
+  body{display:flex;flex-direction:column;align-items:center;min-height:100%}
+  .phone{width:402px;height:874px;border-radius:56px;box-shadow:0 0 0 12px #111,0 30px 80px #0005;margin:8px 0 40px}
+}
+@media (max-width:599px){ .phone{height:calc(100dvh - 52px)} }
+.scroll{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:120px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+</style>
+</head>
+<body>
+<div class="demo"><span>Прототип экрана «Маршрут» · тур:</span><div class="seg" id="tours" role="radiogroup" aria-label="Тур"></div></div>
+
+<div class="phone" id="phone">
+<style>
+.status{position:absolute;z-index:5;top:0;left:0;right:0;height:54px;display:flex;align-items:center;justify-content:space-between;padding:6px 34px 0 46px;color:#fff;font-weight:600;font-size:17px;pointer-events:none}
+.status .island{position:absolute;left:50%;top:11px;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000}
+@media (max-width:599px){.status{display:none}}
+.hero{position:relative;height:201px;background:#3a4a3f center/cover no-repeat;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;padding:16px 24px}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0006 0%,#0000 35%,#0000 45%,#000a 100%)}
+.hero>*{position:relative}
+.hero h1{margin:0;font-size:22px;line-height:28px;font-weight:700}
+.hero p{margin:4px 0 0;font-size:15px;line-height:20px;font-weight:600}
+.back{position:absolute;z-index:4;top:62px;left:16px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#fffc;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 2px 10px #0003}
+@media (max-width:599px){.back{top:12px}}
+</style>
+<div class="status"><span>9:41</span><i class="island"></i><span></span></div>
+<button class="back" type="button" aria-label="Мои туры"><svg width="12" height="20" viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="#1a1a1a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+
+<div class="scroll" id="scroll">
+  <header class="hero" id="hero"><h1 id="hTitle">Тур</h1><p id="hDate"></p></header>
+
+<style>
+.content{padding:16px;display:flex;flex-direction:column;gap:16px}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 18px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.chip{flex:none;height:36px;padding:0 16px;border-radius:999px;background:var(--card);font-weight:600;font-size:15px;line-height:20px}
+.chip[aria-current=page]{background:var(--chip-sel);color:#fff}
+.desc{margin:0;padding:0 8px;color:var(--sub);font-size:15px;line-height:20px}
+.mapcard{position:relative;height:300px;border-radius:var(--r);overflow:hidden;background:var(--field)}
+.mapcard #mini{position:absolute;inset:0}
+.expand{position:absolute;right:12px;bottom:12px;width:44px;height:44px;border-radius:50%;background:var(--accent);display:grid;place-items:center;box-shadow:0 2px 8px #0003;z-index:2}
+.card{background:var(--card);border-radius:var(--r);padding:16px}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:12px}
+.ph b{font-size:17px;line-height:22px;font-weight:600}.ph span{color:var(--sub)}
+#prof{display:block;width:100%;height:96px;touch-action:pan-y}
+.axis{display:flex;justify-content:space-between;color:var(--sub);font-size:12px;line-height:16px;margin-top:12px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--card);border-radius:var(--r);padding:12px}
+.stat b{display:block;font-size:20px;line-height:25px;font-weight:600;white-space:nowrap}
+.stat span{color:var(--sub);font-size:13px;line-height:18px}
+.sh{margin:0;padding:8px 8px 0;font-size:20px;line-height:25px;font-weight:600}
+.rows{list-style:none;margin:8px 0 0;padding:8px 16px}
+.rows li{display:flex;gap:12px;align-items:center;padding:8px 0}
+.rows li+li{border-top:.5px solid #e3e4ea}
+.rows .ic{width:20px;display:grid;place-items:center;flex:none}
+.rows .tx{flex:1}.rows .tx b{display:block;font-weight:400;font-size:16px;line-height:21px}.rows .tx span{color:var(--sub);font-size:13px;line-height:18px}
+.rows .chev{color:var(--sub);flex:none}
+.note{color:var(--sub);font-size:13px;line-height:18px;padding:0 8px;margin:0}
+</style>
+  <main class="content">
+    <nav class="tabs" aria-label="Разделы тура">
+      <button class="chip" type="button">Обзор</button><button class="chip" type="button">Адженда</button><button class="chip" type="button" aria-current="page">Маршрут</button><button class="chip" type="button">Чек-лист</button><button class="chip" type="button">Группа</button>
+    </nav>
+    <p class="desc" id="desc"></p>
+    <div class="mapcard"><div id="mini"></div>
+      <button class="expand" id="expand" type="button" aria-label="Открыть карту на весь экран"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M10.5 2.5h5v5M15.5 2.5 9.5 8.5M7.5 15.5h-5v-5M2.5 15.5l6-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <section class="card" aria-label="Профиль высоты">
+      <div class="ph"><b>Профиль высоты</b><span id="range">—</span></div>
+      <svg id="prof" role="img" aria-label="График высоты по дистанции"></svg>
+      <div class="axis" id="axis"><span>0 км</span><span></span><span></span></div>
+    </section>
+    <div class="stats">
+      <div class="stat"><b id="sDist">—</b><span>дистанция</span></div>
+      <div class="stat"><b id="sUp">—</b><span>набор</span></div>
+      <div class="stat"><b id="sMax">—</b><span>макс. высота</span></div>
+    </div>
+    <section aria-labelledby="placesH"><h2 class="sh" id="placesH">Места по пути</h2><ul class="card rows" id="places"></ul></section>
+    <p class="note" id="note">Демо-данные: тур и даты выдуманы, треки — тропы OpenStreetMap. Высоты считаются по рельефу Mapbox.</p>
+  </main>
+</div>
+
+<style>
+.tabbar{position:absolute;z-index:6;left:50%;bottom:25px;transform:translateX(-50%);display:flex;gap:0;padding:4px;border-radius:999px;background:#ffffffd9;backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);box-shadow:0 8px 30px #0002,0 0 0 .5px #0001}
+.tab{width:86px;height:54px;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;line-height:12px;font-weight:600;color:#1a1a1a}
+.tab[aria-current=page]{background:#ededed;color:#0088ff}
+.tab .av{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#c9b8a6,#7d6a5a)}
+@media (max-width:599px){.tabbar{bottom:max(16px,env(safe-area-inset-bottom))}}
+</style>
+<nav class="tabbar" aria-label="Основная навигация">
+  <button class="tab" type="button" aria-current="page"><svg width="26" height="26" viewBox="0 0 26 26"><path d="M3 6.5 9 4l8 3 6-2.5v15L17 22l-8-3-6 2.5z" fill="currentColor"/><path d="M9 4v15M17 7v15" stroke="#fff" stroke-opacity=".7" stroke-width="1.2"/></svg>Туры</button>
+  <button class="tab" type="button"><svg width="26" height="26" viewBox="0 0 26 26"><path d="M13 3a7 7 0 0 0-4 12.7V18h8v-2.3A7 7 0 0 0 13 3z" fill="currentColor"/><rect x="9.5" y="19.5" width="7" height="2" rx="1" fill="currentColor"/><rect x="10.5" y="22.5" width="5" height="1.6" rx=".8" fill="currentColor"/></svg>Советы</button>
+  <button class="tab" type="button"><i class="av"></i>Профиль</button>
+</nav>
+
+<style>
+.full{position:absolute;inset:0;z-index:20;background:#000;transform:translateY(100%);transition:transform .35s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column}
+.full.open{transform:none}
+#big{position:absolute;inset:0}
+.fbar{position:absolute;z-index:2;top:62px;left:12px;right:12px;display:flex;gap:8px;align-items:center}
+@media (max-width:599px){.fbar{top:12px}}
+.glass{background:#fffe;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 2px 10px #0003;border-radius:999px}
+.fclose{width:44px;height:44px;display:grid;place-items:center;flex:none}
+.styles{display:flex;padding:4px;margin-left:auto}
+.styles button{height:36px;padding:0 12px;border-radius:999px;font-weight:600;font-size:14px}
+.styles button[aria-checked=true]{background:var(--chip-sel);color:#fff}
+.f3d{height:44px;padding:0 14px;font-weight:600;flex:none}
+.pin{display:flex;flex-direction:column;align-items:center}
+.pin i{width:14px;height:14px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 1px 4px #0005}
+.pin.end i{background:#ff5a1f}
+.pin em{font-style:normal;font-weight:600;font-size:12px;line-height:16px;background:#fff;border-radius:8px;padding:2px 7px;margin-bottom:3px;white-space:nowrap;box-shadow:0 1px 4px #0003}
+.dot{width:14px;height:14px;border-radius:50%;background:#fff;border:4px solid var(--accent);box-shadow:0 1px 6px #0006}
+</style>
+<div class="full" id="full" aria-hidden="true">
+  <div id="big"></div>
+  <div class="fbar">
+    <button class="fclose glass" id="close" type="button" aria-label="Закрыть карту"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2 2 12" stroke="#1a1a1a" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+    <div class="styles glass" id="styles" role="radiogroup" aria-label="Стиль карты"></div>
+    <button class="f3d glass" id="f3d" type="button">2D</button>
+  </div>
+</div>
+
+<style>
+.gate{position:absolute;inset:0;z-index:30;background:#000a;display:grid;place-items:center;padding:20px}
+.gate[hidden]{display:none}
+.gate form{background:#fff;border-radius:22px;padding:20px;width:100%}
+.gate h2{margin:0 0 6px;font-size:20px;line-height:25px}.gate p{margin:0 0 12px;color:var(--sub)}
+.gate input{width:100%;font:16px/1.3 ui-monospace,Menlo,monospace;padding:12px;border-radius:12px;border:1px solid #d6d7de;margin-bottom:12px}
+.gate button{width:100%;height:50px;border-radius:999px;background:var(--accent);color:#fff;font-weight:600;font-size:17px}
+</style>
+<div class="gate" id="gate" hidden>
+  <form id="tokForm"><h2>Нужен токен Mapbox</h2><p>Публичный токен (начинается с pk.) со страницы account.mapbox.com/access-tokens. Хранится только в этом браузере.</p>
+  <input id="tok" placeholder="pk.eyJ1Ijoi…" autocomplete="off" spellcheck="false" required><button type="submit">Показать</button></form>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mapbox-gl@3.35.2/dist/mapbox-gl.js"></script>
+<script>
+{
+const TRACKS = [
+  { id:'bazarduzu', label:'Базардюзю', title:'Базардюзю — от базового лагеря до вершины', refLabel:'вершина по справочнику', ref:4466,
+    route:[[47.88635,41.19601],[47.88413,41.19722],[47.88364,41.19768],[47.88335,41.19766],[47.88291,41.19797],[47.88152,41.19858],[47.8813,41.19965],[47.88178,41.20051],[47.88154,41.20115],[47.88169,41.20202],[47.88051,41.2028],[47.88021,41.20348],[47.87873,41.20398],[47.87766,41.20528],[47.87781,41.20599],[47.87714,41.2074],[47.87648,41.20895],[47.87611,41.20968],[47.87532,41.21039],[47.87448,41.21182],[47.87424,41.21297],[47.873,41.21574],[47.87151,41.21705],[47.87092,41.21747],[47.86873,41.21747],[47.86811,41.21733],[47.86699,41.21751],[47.86579,41.21755],[47.86535,41.21755],[47.86484,41.21762],[47.86443,41.21773],[47.86404,41.21771],[47.86353,41.2178],[47.86298,41.21801],[47.86064,41.21921],[47.85869,41.21954],[47.85818,41.22041],[47.85816,41.22076]],
+    pois:[{name:'Базовый лагерь',ref:3250,at:'start'},{name:'Вершина',ref:4466,at:'end',top:true}] },
+  { id:'kuzun-laza', label:'Кузун — Лаза', title:'Кузун — Лаза, долина Кусарчая', refLabel:'Лаза по справочнику', ref:1650, reverse:true,
+    route:'48.11275,41.29884;48.11237,41.29893;48.11203,41.29912;48.11144,41.29926;48.11091,41.29976;48.11078,41.29999;48.11084,41.30011;48.11095,41.30016;48.11137,41.30019;48.11135,41.30041;48.11092,41.30116;48.11089,41.30255;48.11057,41.30302;48.11108,41.3039;48.11116,41.30391;48.11133,41.30417;48.11137,41.30404;48.11153,41.30419;48.11162,41.3041;48.11173,41.30411;48.11177,41.30438;48.11197,41.30466;48.11217,41.30471;48.11262,41.30508;48.1127,41.30502;48.11265,41.3047;48.11294,41.30484;48.11299,41.30478;48.11293,41.30463;48.11305,41.30461;48.11329,41.30501;48.11337,41.30503;48.11342,41.30492;48.11351,41.30492;48.11374,41.3054;48.11467,41.30604;48.1151,41.30648;48.11539,41.30701;48.11573,41.30725;48.11571,41.30785;48.11602,41.30835;48.11622,41.30889;48.11658,41.30925;48.11687,41.30932;48.117,41.30944;48.11748,41.31036;48.11837,41.31115;48.11879,41.31142;48.11958,41.31267;48.12129,41.31408;48.12166,41.3145;48.1218,41.31493;48.12195,41.31507;48.12299,41.31591;48.12326,41.31606;48.12338,41.31648;48.12298,41.31728;48.12321,41.31771;48.12313,41.31784;48.12302,41.3179;48.12239,41.31788;48.12198,41.31809;48.12185,41.31827;48.12132,41.31829;48.12086,41.31848;48.12088,41.31866;48.12105,41.31881;48.12175,41.31919;48.12182,41.31935;48.12175,41.31944;48.12187,41.31964;48.12177,41.31976;48.1218,41.31989;48.12239,41.32039;48.12254,41.32074;48.12238,41.32199;48.12222,41.32221;48.12255,41.32237;48.1227,41.32261;48.12289,41.32271;48.12293,41.32293;48.12318,41.3231;48.12378,41.32335;48.12455,41.32349;48.12475,41.32348;48.12511,41.32375;48.12567,41.32396;48.12573,41.32406;48.12567,41.32427;48.12536,41.32464;48.12533,41.32477;48.12551,41.32507;48.12575,41.32581;48.12586,41.32585;48.12614,41.32582;48.1266,41.32598;48.12676,41.32611;48.12688,41.32654;48.12697,41.32658;48.12733,41.32652;48.12859,41.32701;48.12924,41.32713;48.12948,41.32733;48.13025,41.32764;48.13054,41.32796;48.13077,41.32808;48.13119,41.328;48.1314,41.32805;48.13154,41.32825;48.13151,41.32845;48.13158,41.32857;48.13183,41.32878;48.13267,41.32923;48.13307,41.3296;48.13337,41.32974;48.13364,41.32977;48.13447,41.33014;48.13499,41.33066;48.13546,41.33096;48.13578,41.3313;48.13608,41.3314;48.13629,41.33161;48.13634,41.33193;48.13651,41.33224;48.13685,41.33246;48.13715,41.33301;48.13747,41.33325;48.13819,41.33334;48.13952,41.33338;48.14041,41.33376;48.14064,41.3338;48.14055,41.33418;48.14013,41.33434;48.1402,41.33466',
+    pois:[{name:'Кузун',ref:1250,at:'start'},{name:'Лаза',ref:1650,at:'end',top:true}] }];
+TRACKS.forEach(t => { if (typeof t.route === 'string') t.route = t.route.split(';').map(p => p.split(',').map(Number)); if (t.reverse) t.route = t.route.slice().reverse(); });
+// Демо-туры поверх треков (выдуманные даты и тексты)
+const TOURS = {
+  'bazarduzu': { tab:'Базардюзю', title:'Восхождение на Базардюзю', date:'12–14 июля · через 7 месяцев',
+    desc:'От базового лагеря тропа уходит по южным склонам на гребень и по нему — на вершину. Выходим в 4 утра, подъём 6–7 часов, спуск 4–5. На гребне ветер — всё тёплое держите сверху в рюкзаке.',
+    hero:[47.872,41.208,12.6,200,55],
+    places:[{t:'Базовый лагерь',d:'палатки, вода из ручья',km:0,ic:'flag'},{t:'Выход на гребень',d:'ветер, надеть тёплое',km:2.92,ic:'pin'},{t:'Вершина Базардюзю',d:'4466 м · обратно тем же путём',km:4.15,ic:'peak'}] },
+  'kuzun-laza': { tab:'Кузун — Лаза', title:'Хайкинг Кузун — Лаза', date:'3 мая · через 5 месяцев',
+    desc:'Тропа идёт по долине Кусарчая мимо скал, водопадов и редкого леса. Родник на тропе один — примерно в 2 км от Лазы, так что воду берём с собой.',
+    hero:[48.124,41.316,13.2,160,58],
+    places:[{t:'Кузун',d:'старт у мечети, сбор группы',km:0,ic:'flag'},{t:'Родник',d:'единственная вода на тропе',km:3.98,ic:'drop'},{t:'Лаза',d:'финиш, водопады, обед',km:5.95,ic:'peak'}] } };
+
+const STYLES=[{id:'outdoors',label:'Outdoors',url:'mapbox://styles/mapbox/outdoors-v12'},{id:'satellite',label:'Спутник',url:'mapbox://styles/mapbox/satellite-streets-v12'},{id:'standard',label:'Стандарт',url:'mapbox://styles/mapbox/standard'}];
+const TOKEN_KEY='aroundaz-mapbox-token', STYLE_KEY='aroundaz-mapbox-style';
+const store={get:k=>{try{return localStorage.getItem(k)}catch(_){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}},del:k=>{try{localStorage.removeItem(k)}catch(_){}}};
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString('ru-RU');
+const km=m=>(m/1000).toFixed(1).replace('.',',')+' км';
+const R=6371008.8,rad=d=>d*Math.PI/180;
+const hav=(a,b)=>{const dLat=rad(b[1]-a[1]),dLng=rad(b[0]-a[0]);const h=Math.sin(dLat/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+TRACKS.forEach(t=>{const pts=[];let dist=0;const r=t.route;for(let i=0;i<r.length-1;i++){const a=r[i],b=r[i+1],L=hav(a,b),n=Math.max(1,Math.ceil(L/20));for(let k=0;k<n;k++){const f=k/n;pts.push({c:[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f],d:dist+L*f});}dist+=L;}pts.push({c:r[r.length-1],d:dist});t.pts=pts;t.len=dist;
+  t.at=kmv=>{const target=kmv*1000;let best=pts[0];for(const p of pts)if(Math.abs(p.d-target)<Math.abs(best.d-target))best=p;return best;};});
+
+const ICONS={flag:'<svg width="16" height="20" viewBox="0 0 16 20"><path d="M2 19V2m0 1h11l-2.5 4L13 11H2" fill="none" stroke="#0066cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+  pin:'<svg width="14" height="20" viewBox="0 0 14 20"><circle cx="7" cy="6" r="5" fill="#0066cc"/><path d="M7 11v8" stroke="#0066cc" stroke-width="2" stroke-linecap="round"/></svg>',
+  drop:'<svg width="14" height="20" viewBox="0 0 14 20"><path d="M7 2C5 6 2 9 2 12.5a5 5 0 0 0 10 0C12 9 9 6 7 2z" fill="#0066cc"/></svg>',
+  peak:'<svg width="20" height="18" viewBox="0 0 20 18"><path d="M1 17 8 4l3.5 6L14 7l5 10z" fill="#0066cc"/></svg>'};
+const CHEV='<svg width="8" height="14" viewBox="0 0 8 14"><path d="M1.5 1.5 6.5 7l-5 5.5" fill="none" stroke="#68686e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+let tourId=(location.hash.slice(1)&&TOURS[location.hash.slice(1)])?location.hash.slice(1):'bazarduzu';
+let styleId=store.get(STYLE_KEY)||'outdoors';if(!STYLES.some(x=>x.id===styleId))styleId='outdoors';
+const cur=()=>TRACKS.find(t=>t.id===tourId), tour=()=>TOURS[tourId];
+
+function seg(el,items,sel,onPick){el.innerHTML=items.map(x=>'<button type="button" role="radio" data-id="'+x.id+'">'+x.label+'</button>').join('');const paint=id=>el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.id===id)));paint(sel);el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;paint(b.dataset.id);onPick(b.dataset.id);});}
+
+function start(token){
+  mapboxgl.accessToken=token;
+  const routeData=()=>({type:'Feature',geometry:{type:'LineString',coordinates:cur().route}});
+  const addRoute=m=>{ if(!m.getSource('dem'))m.addSource('dem',{type:'raster-dem',url:'mapbox://mapbox.mapbox-terrain-dem-v1',tileSize:512,maxzoom:14});
+    if(!m.getSource('route'))m.addSource('route',{type:'geojson',data:routeData()});else m.getSource('route').setData(routeData());
+    if(!m.getLayer('route-casing'))m.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#fff','line-width':7,'line-opacity':.95}});
+    if(!m.getLayer('route-line'))m.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#0066cc','line-width':4}}); };
+  const pinsFor=m=>{const t=cur(),T=tour();return [{p:t.pts[0],n:T.places[0].t,end:false},{p:t.pts[t.pts.length-1],n:T.places[T.places.length-1].t,end:true}].map(o=>{const el=document.createElement('div');el.className='pin'+(o.end?' end':'');el.innerHTML='<em></em><i></i>';el.querySelector('em').textContent=o.n;return new mapboxgl.Marker({element:el,anchor:'bottom'}).setLngLat(o.p.c).addTo(m);});};
+  const bounds=()=>{const b=new mapboxgl.LngLatBounds();cur().route.forEach(c=>b.extend(c));return b;};
+
+  // Превью-карта в карточке: без жестов, сверху, с рельефом для расчёта высот
+  const mini=new mapboxgl.Map({container:'mini',style:'mapbox://styles/mapbox/outdoors-v12',interactive:false,attributionControl:false,bounds:bounds(),fitBoundsOptions:{padding:36}});
+  mini.addControl(new mapboxgl.AttributionControl({compact:true}),'bottom-left');
+  mini.on('style.load',()=>{addRoute(mini);mini.setTerrain({source:'dem',exaggeration:1});});
+  let miniPins=[]; const dotEl=document.createElement('div');dotEl.className='dot';const dot=new mapboxgl.Marker({element:dotEl});
+
+  // Полноэкранная карта
+  let big=null,bigPins=[];
+  const openFull=()=>{ $('full').classList.add('open');$('full').setAttribute('aria-hidden','false');
+    if(!big){ big=new mapboxgl.Map({container:'big',style:STYLES.find(x=>x.id===styleId).url,bounds:bounds(),fitBoundsOptions:{padding:{top:130,bottom:60,left:40,right:40}},pitch:55,bearing:-15});
+      big.on('style.load',()=>{addRoute(big);big.setTerrain({source:'dem',exaggeration:1.3});});
+      big.once('load',()=>{bigPins=pinsFor(big);}); }
+    else { big.resize(); if(big.getSource('route'))big.getSource('route').setData(routeData()); bigPins.forEach(m=>m.remove()); bigPins=pinsFor(big); big.fitBounds(bounds(),{padding:{top:130,bottom:60,left:40,right:40},pitch:55,bearing:-15,duration:0}); } };
+  $('expand').onclick=openFull;
+  $('close').onclick=()=>{$('full').classList.remove('open');$('full').setAttribute('aria-hidden','true');};
+  seg($('styles'),STYLES,styleId,id=>{if(id===styleId)return;styleId=id;store.set(STYLE_KEY,id);if(big)big.setStyle(STYLES.find(x=>x.id===id).url);});
+  $('f3d').onclick=()=>{if(!big)return;const flat=big.getPitch()>5;big.easeTo({pitch:flat?0:55,bearing:flat?0:-15,duration:700});$('f3d').textContent=flat?'3D':'2D';};
+
+  // Высоты из рельефа превью-карты
+  let pending=true,tries=0;
+  mini.on('idle',()=>{ if(!pending)return; const t=cur(); if(!mini.getTerrain()){ if(++tries>3){pending=false;noTerrain();} return; }
+    let miss=0; for(const p of t.pts){const e=mini.queryTerrainElevation(p.c,{exaggerated:false}); if(e==null)miss++; else p.e=e;}
+    if(miss&&++tries<6){mini.triggerRepaint();return;} pending=false;t.done=true;draw(); });
+  const noTerrain=()=>{$('note').textContent='Высоты не посчитались: браузер включил защиту от отпечатков (в Brave — Shields). Откройте в Safari.';};
+
+  function render(){ const t=cur(),T=tour();
+    $('hTitle').textContent=T.title;$('hDate').textContent=T.date;document.title=T.title+' · around.az';$('desc').textContent=T.desc;
+    const [lng,lat,z,brg,pit]=T.hero; $('hero').style.backgroundImage='url("https://api.mapbox.com/styles/v1/mapbox/satellite-v9/static/'+lng+','+lat+','+z+','+brg+','+pit+'/402x201@2x?attribution=false&logo=false&access_token='+encodeURIComponent(token)+'")';
+    $('places').innerHTML=T.places.map(p=>'<li><span class="ic">'+ICONS[p.ic]+'</span><span class="tx"><b></b><span></span></span><span class="chev">'+CHEV+'</span></li>').join('');
+    [...$('places').children].forEach((li,i)=>{const p=T.places[i];li.querySelector('b').textContent=p.t;li.querySelector('.tx span').textContent=(p.km?p.km.toFixed(1).replace('.',',')+' км':'0 км')+' · '+p.d;});
+    $('sDist').textContent=km(t.len);$('sUp').textContent='—';$('sMax').textContent='—';$('range').textContent='—';$('prof').innerHTML='';
+    $('axis').innerHTML='<span>0 км</span><span>'+km(t.len/2)+'</span><span>'+km(t.len)+'</span>';
+    if(mini.getSource('route'))mini.getSource('route').setData(routeData()); mini.fitBounds(bounds(),{padding:36,duration:0});
+    miniPins.forEach(m=>m.remove()); const add=()=>{miniPins=pinsFor(mini);}; mini.loaded()?add():mini.once('load',add);
+    dot.remove(); $('scroll').scrollTop=0; pending=!t.done; tries=0; if(t.done)draw(); else mini.triggerRepaint(); }
+
+  const svg=$('prof'); let geom=null;
+  function draw(){ const t=cur(),ok=t.pts.filter(p=>p.e!=null); if(ok.length<2)return;
+    const W=svg.clientWidth,H=svg.clientHeight; let lo=Math.min(...ok.map(p=>p.e)),hi=Math.max(...ok.map(p=>p.e));
+    $('range').textContent=fmt(lo)+' → '+fmt(hi)+' м';
+    let up=0,last=ok[0].e; for(const p of ok){const d=p.e-last; if(Math.abs(d)>=3){if(d>0)up+=d; last=p.e;}}
+    $('sUp').textContent='+'+fmt(up)+' м'; $('sMax').textContent=fmt(hi)+' м';
+    const pad=(hi-lo)*.08||10; lo-=pad; hi+=pad*.5;
+    const x=d=>W*d/t.len, y=e=>H-(H-4)*(e-lo)/(hi-lo);
+    const line=ok.map((p,i)=>(i?'L':'M')+x(p.d).toFixed(1)+' '+y(p.e).toFixed(1)).join(' ');
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);
+    svg.innerHTML='<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0066cc" stop-opacity=".28"/><stop offset="1" stop-color="#0066cc" stop-opacity=".04"/></linearGradient></defs>'+
+      [.25,.5,.75].map(f=>'<line x1="'+W*f+'" x2="'+W*f+'" y1="0" y2="'+H+'" stroke="#000" stroke-opacity=".06"/>').join('')+
+      '<path d="'+line+' L'+W+' '+H+' L0 '+H+' Z" fill="url(#g)"/><path d="'+line+'" fill="none" stroke="#0066cc" stroke-width="2.5" stroke-linejoin="round"/>'+
+      '<line id="vl" y1="0" y2="'+H+'" stroke="#000" stroke-opacity=".35" visibility="hidden"/><circle id="vd" r="5" fill="#fff" stroke="#0066cc" stroke-width="3" visibility="hidden"/>';
+    geom={x,y,W,ok,len:t.len}; }
+  new ResizeObserver(()=>{if(cur().done)draw();}).observe(svg);
+  const hover=cx=>{ if(!geom)return; const r=svg.getBoundingClientRect(); const d=Math.max(0,Math.min(geom.len,(cx-r.left)/r.width*geom.len));
+    let b=geom.ok[0]; for(const p of geom.ok) if(Math.abs(p.d-d)<Math.abs(b.d-d)) b=p;
+    const vl=svg.querySelector('#vl'),vd=svg.querySelector('#vd'); vl.setAttribute('x1',geom.x(b.d));vl.setAttribute('x2',geom.x(b.d));vl.setAttribute('visibility','visible');vd.setAttribute('cx',geom.x(b.d));vd.setAttribute('cy',geom.y(b.e));vd.setAttribute('visibility','visible');
+    $('range').textContent=km(b.d)+' · '+fmt(b.e)+' м'; dot.setLngLat(b.c).addTo(mini); };
+  const leave=()=>{ if(!geom)return; svg.querySelectorAll('#vl,#vd').forEach(n=>n.setAttribute('visibility','hidden')); dot.remove(); const lo=Math.min(...geom.ok.map(p=>p.e)),hi=Math.max(...geom.ok.map(p=>p.e)); $('range').textContent=fmt(lo)+' → '+fmt(hi)+' м'; };
+  svg.addEventListener('pointermove',e=>hover(e.clientX)); svg.addEventListener('pointerdown',e=>hover(e.clientX)); svg.addEventListener('pointerleave',leave); svg.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')setTimeout(leave,1200);});
+
+  seg($('tours'),Object.keys(TOURS).map(id=>({id,label:TOURS[id].tab})),tourId,id=>{if(id===tourId)return;tourId=id;history.replaceState(null,'','#'+id);render();});
+  mini.once('style.load',render);
+}
+
+const tk=store.get(TOKEN_KEY);
+if(tk)start(tk); else { $('gate').hidden=false; seg($('tours'),Object.keys(TOURS).map(id=>({id,label:TOURS[id].tab})),tourId,()=>{}); }
+$('tokForm').addEventListener('submit',e=>{e.preventDefault();const v=$('tok').value.trim();if(!v.startsWith('pk.')){$('tok').setCustomValidity('Нужен публичный токен, он начинается с pk.');$('tok').reportValidity();return;}store.set(TOKEN_KEY,v);$('gate').hidden=true;$('tours').innerHTML='';start(v);});
+$('tok').addEventListener('input',()=>$('tok').setCustomValidity(''));
+}
+</script>
+</body>
+</html>
