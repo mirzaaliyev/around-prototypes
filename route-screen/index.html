@@ -22,7 +22,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .phone{position:relative;background:var(--canvas);overflow:hidden}
 @media (min-width:600px){
   body{display:flex;flex-direction:column;align-items:center;min-height:100%}
-  .phone{width:402px;height:874px;border-radius:56px;box-shadow:0 0 0 12px #111,0 30px 80px #0005;margin:8px 0 40px}
+  .phone{width:402px;height:min(874px,calc(100vh - 70px));border-radius:56px;box-shadow:0 0 0 12px #111,0 30px 80px #0005;margin:8px 0 40px}
 }
 @media (max-width:599px){ .phone{height:calc(100dvh - 52px)} }
 .scroll{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:120px;scrollbar-width:none}
@@ -212,18 +212,18 @@ function start(token){
   const bounds=()=>{const b=new mapboxgl.LngLatBounds();cur().route.forEach(c=>b.extend(c));return b;};
 
   // Превью-карта в карточке: без жестов, сверху, с рельефом для расчёта высот
-  const mini=new mapboxgl.Map({container:'mini',style:'mapbox://styles/mapbox/outdoors-v12',interactive:false,attributionControl:false,bounds:bounds(),fitBoundsOptions:{padding:36}});
+  const mini=new mapboxgl.Map({container:'mini',style:'mapbox://styles/mapbox/outdoors-v12',interactive:false,attributionControl:false,bounds:bounds(),fitBoundsOptions:{padding:{top:52,bottom:40,left:44,right:44}}});
   mini.addControl(new mapboxgl.AttributionControl({compact:true}),'bottom-left');
   mini.on('style.load',()=>{addRoute(mini);mini.setTerrain({source:'dem',exaggeration:1});});
   let miniPins=[]; const dotEl=document.createElement('div');dotEl.className='dot';const dot=new mapboxgl.Marker({element:dotEl});
 
   // Полноэкранная карта
-  let big=null,bigPins=[];
+  let big=null,bigPins=[]; const FP={top:150,bottom:90,left:80,right:80};
   const openFull=()=>{ $('full').classList.add('open');$('full').setAttribute('aria-hidden','false');
     if(!big){ big=new mapboxgl.Map({container:'big',style:STYLES.find(x=>x.id===styleId).url,bounds:bounds(),fitBoundsOptions:{padding:{top:130,bottom:60,left:40,right:40}},pitch:55,bearing:-15});
       big.on('style.load',()=>{addRoute(big);big.setTerrain({source:'dem',exaggeration:1.3});});
-      big.once('load',()=>{bigPins=pinsFor(big);}); }
-    else { big.resize(); if(big.getSource('route'))big.getSource('route').setData(routeData()); bigPins.forEach(m=>m.remove()); bigPins=pinsFor(big); big.fitBounds(bounds(),{padding:{top:130,bottom:60,left:40,right:40},pitch:55,bearing:-15,duration:0}); } };
+      big.once('load',()=>{bigPins=pinsFor(big);big.fitBounds(bounds(),{padding:FP,pitch:55,bearing:-15,duration:0});}); }
+    else { big.resize(); if(big.getSource('route'))big.getSource('route').setData(routeData()); bigPins.forEach(m=>m.remove()); bigPins=pinsFor(big); big.fitBounds(bounds(),{padding:FP,pitch:55,bearing:-15,duration:0}); } };
   $('expand').onclick=openFull;
   $('close').onclick=()=>{$('full').classList.remove('open');$('full').setAttribute('aria-hidden','true');};
   seg($('styles'),STYLES,styleId,id=>{if(id===styleId)return;styleId=id;store.set(STYLE_KEY,id);if(big)big.setStyle(STYLES.find(x=>x.id===id).url);});
@@ -243,7 +243,7 @@ function start(token){
     [...$('places').children].forEach((li,i)=>{const p=T.places[i];li.querySelector('b').textContent=p.t;li.querySelector('.tx span').textContent=(p.km?p.km.toFixed(1).replace('.',',')+' км':'0 км')+' · '+p.d;});
     $('sDist').textContent=km(t.len);$('sUp').textContent='—';$('sMax').textContent='—';$('range').textContent='—';$('prof').innerHTML='';
     $('axis').innerHTML='<span>0 км</span><span>'+km(t.len/2)+'</span><span>'+km(t.len)+'</span>';
-    if(mini.getSource('route'))mini.getSource('route').setData(routeData()); mini.fitBounds(bounds(),{padding:36,duration:0});
+    if(mini.getSource('route'))mini.getSource('route').setData(routeData()); mini.fitBounds(bounds(),{padding:{top:52,bottom:40,left:44,right:44},duration:0});
     miniPins.forEach(m=>m.remove()); const add=()=>{miniPins=pinsFor(mini);}; mini.loaded()?add():mini.once('load',add);
     dot.remove(); $('scroll').scrollTop=0; pending=!t.done; tries=0; if(t.done)draw(); else mini.triggerRepaint(); }
 
