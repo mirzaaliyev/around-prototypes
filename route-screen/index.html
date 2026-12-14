@@ -214,8 +214,8 @@ function start(token){
   // Превью-карта в карточке: без жестов, сверху, с рельефом для расчёта высот
   const mini=new mapboxgl.Map({container:'mini',style:'mapbox://styles/mapbox/outdoors-v12',interactive:false,pitch:0,bearing:0,maxPitch:0,attributionControl:false,bounds:bounds(),fitBoundsOptions:{padding:{top:52,bottom:40,left:44,right:44}}});
   mini.addControl(new mapboxgl.AttributionControl({compact:true}),'bottom-left');
-  // превью строго сверху и плоское: рельеф подключён с нулевым преувеличением только ради расчёта высот
-  mini.on('style.load',()=>{addRoute(mini);mini.setTerrain({source:'dem',exaggeration:0});});
+  // превью строго сверху и плоское: рельеф подключён с преувеличением 0,01 (визуально плоско) только ради расчёта высот; при 0 Mapbox может не грузить данные рельефа
+  mini.on('style.load',()=>{addRoute(mini);mini.setTerrain({source:'dem',exaggeration:0.01});});
   let miniPins=[]; const dotEl=document.createElement('div');dotEl.className='dot';const dot=new mapboxgl.Marker({element:dotEl});
 
   // Полноэкранная карта
