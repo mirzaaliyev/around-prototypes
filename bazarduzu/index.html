@@ -107,6 +107,7 @@ let done = false;
 function start(token){
   mapboxgl.accessToken = token;
   const map = new mapboxgl.Map({ container:'map', style:'mapbox://styles/mapbox/outdoors-v12', center:[47.875,41.197], zoom:12.3, pitch:60, bearing:-20, attributionControl:true });
+  window.__map = map; // для отладки из консоли
   map.addControl(new mapboxgl.NavigationControl({visualizePitch:true}), 'bottom-right');
   map.addControl(new mapboxgl.ScaleControl({unit:'metric'}), 'bottom-left');
   __log('mapbox-gl ' + mapboxgl.version + ' · WebGL: ' + (!!document.createElement('canvas').getContext('webgl2')));
